@@ -1,0 +1,18 @@
+# ESP-IDF toolchains + Python env, installed by tools/setup.* (IDF_TOOLS_PATH)
+/.espressif/
+
+# ESP-IDF build output
+build/
+
+# Generated Kconfig output. Project settings live in sdkconfig.defaults;
+# after `idf.py menuconfig`, persist changes with `idf.py save-defconfig`.
+sdkconfig
+sdkconfig.old
+
+# Fetched by the IDF Component Manager (commit dependencies.lock instead)
+managed_components/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.swp

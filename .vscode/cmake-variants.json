@@ -1,0 +1,13 @@
+{
+  "buildType": {
+    "default": "sdkconfig",
+    "description": "ESP-IDF takes optimization/assert levels from sdkconfig, not CMAKE_BUILD_TYPE",
+    "choices": {
+      "sdkconfig": {
+        "short": "sdkconfig",
+        "long": "Use optimization settings from sdkconfig (idf.py menuconfig > Compiler options)",
+        "buildType": "None"
+      }
+    }
+  }
+}

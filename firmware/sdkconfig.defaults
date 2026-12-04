@@ -1,3 +1,18 @@
 # Project-wide Kconfig defaults. Edit via `idf.py menuconfig`, then run
 # `idf.py save-defconfig` to write the changes back to this file.
 CONFIG_IDF_TARGET="esp32s3"
+
+# --- Board: Waveshare ESP32-S3-RS485-CAN (ESP32-S3R8 + 16 MB flash) ---------
+# 16 MB quad-SPI flash
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+# 8 MB octal PSRAM inside the ESP32-S3R8 (occupies GPIO33-37)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+# Full CPU clock (ESP-IDF default is 160 MHz)
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# Wi-Fi + web server don't fit the default 1 MB app partition (this gives 1.5 MB)
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# --- Vehicle: 2010 Jeep Grand Cherokee (WK), 5.7 Hemi --------------------------
+CONFIG_ENGINE_DISPLACEMENT_DECILITERS=57

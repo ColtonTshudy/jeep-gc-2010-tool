@@ -1,0 +1,10 @@
+{
+  // CMake Tools: the ESP-IDF project lives in firmware/, and shares its build
+  // directory with idf.py so both can be used interchangeably.
+  "cmake.sourceDirectory": "${workspaceFolder}/firmware",
+  "cmake.buildDirectory": "${workspaceFolder}/firmware/build",
+  "cmake.generator": "Ninja",
+
+  // IntelliSense from the compile database ESP-IDF writes on configure.
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/firmware/build/compile_commands.json"
+}

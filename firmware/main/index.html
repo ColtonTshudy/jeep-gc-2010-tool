@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Jeep Fuel</title>
+<style>
+  :root { --bg:#0b0d10; --card:#161a1f; --line:#23282e; --fg:#e8eaed; --dim:#8a929c; --good:#4cc38a; --warn:#f0b429; --bad:#ef5350; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  .tabs { display: flex; gap: 4px; background: var(--card); padding: 4px; border-radius: 12px; margin-bottom: 10px; }
+  .tabs button { flex: 1; border: 0; padding: 10px; border-radius: 9px; background: transparent;
+                 color: var(--dim); font: inherit; font-weight: 600; }
+  .tabs button.on { background: #2a3038; color: var(--fg); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+           margin-bottom: 12px; font-size: 14px; color: var(--dim); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+         background: var(--bad); margin-right: 6px; vertical-align: 1px; }
+  .dot.ok { background: var(--good); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .grid .card { margin-bottom: 0; }
+  .wide { grid-column: 1 / -1; }
+  .label { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+  .value { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .hero .value { font-size: 64px; }
+  .unit { font-size: 16px; font-weight: 500; color: var(--dim); margin-left: 4px; }
+  .sub { font-size: 14px; color: var(--dim); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .bar { height: 10px; background: #262c33; border-radius: 5px; margin-top: 10px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--good); transition: width .5s; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  body.stale .value, body.stale .v { opacity: .35; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+         border-top: 1px solid var(--line); font-size: 15px; }
+  .row:first-child { border-top: 0; }
+  .k { color: var(--dim); }
+  .v { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .raw { display: block; font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #5f6770; }
+  .ecu { margin: 12px 0 2px; font-size: 13px; font-weight: 600; }
+  .chip { display: inline-block; padding: 3px 8px; border-radius: 6px; background: #2a3038;
+          margin: 2px 4px 2px 0; font-weight: 600; }
+  .chip.bad { background: #4a1f1f; color: #ffb4b0; }
+  .empty { color: var(--dim); font-size: 14px; padding: 6px 0; }
+  details summary { cursor: pointer; }
+  .mono { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--dim); overflow-wrap: anywhere; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="tabs">
+    <button id="tabFuel" class="on">Fuel</button>
+    <button id="tabAll">All data</button>
+  </nav>
+  <header>
+    <span><span id="dot" class="dot"></span><span id="status">Connecting to board…</span></span>
+    <span id="source"></span>
+  </header>
+
+  <main id="fuelView" class="grid">
+    <div class="card wide hero">
+      <div class="label">Time left</div>
+      <div class="value" id="left">--</div>
+      <div class="sub" id="range">-- mi range</div>
+    </div>
+    <div class="card">
+      <div class="label">Now</div>
+      <div class="value"><span id="mpg">--</span><span class="unit">mpg</span></div>
+      <div class="sub" id="mph">-- mph</div>
+    </div>
+    <div class="card">
+      <div class="label">Trip</div>
+      <div class="value"><span id="trip">--</span><span class="unit">mpg</span></div>
+      <div class="sub" id="dist">-- mi · -- gal</div>
+    </div>
+    <div class="card wide">
+      <div class="label">Fuel flow</div>
+      <div class="value"><span id="gpm">--</span><span class="unit">gal/min</span></div>
+      <div class="sub" id="gpmavg">5-min avg --</div>
+    </div>
+    <div class="card wide">
+      <div class="label">Tank</div>
+      <div class="value"><span id="tank">--</span><span class="unit">%</span></div>
+      <div class="sub" id="tankgal">-- of -- gal</div>
+      <div class="bar"><div id="tankbar"></div></div>
+    </div>
+  </main>
+
+  <main id="allView" hidden>
+    <div class="card"><div class="label">Vehicle</div><div id="secVehicle"></div></div>
+    <div class="card"><div class="label">Trouble codes</div><div id="secDtc"></div></div>
+    <div class="card"><div class="label">Readiness monitors</div><div id="secReady"></div></div>
+    <div class="card"><div class="label">Live data</div><div id="secLive"></div></div>
+    <div class="card" id="cardFreeze" hidden><div class="label" id="freezeTitle">Freeze frame</div><div id="secFreeze"></div></div>
+    <div class="card"><div class="label">Monitor test results</div><div id="secTests"></div></div>
+    <div class="card" id="cardIpt" hidden><div class="label">In-use performance counters</div><div id="secIpt"></div></div>
+    <details class="card"><summary class="label">Raw replies</summary><div id="secRaw" class="mono"></div></details>
+  </main>
+</div>
+<script>
+  // ---------------------------------------------------------------- helpers
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v, d) => (v === null || v === undefined) ? '--' : v.toFixed(d);
+  const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, '0');
+  const hexId = (n) => n.toString(16).toUpperCase();
+  const hexStr = (d) => d.map(hex2).join(' ');
+  const bytes = (h) => { const a = []; for (let i = 0; i < h.length; i += 2) a.push(parseInt(h.substr(i, 2), 16)); return a; };
+  const ascii = (d) => String.fromCharCode(...d.filter((b) => b >= 0x20 && b < 0x7F)).trim();
+  const chunks = (d, n) => { const out = []; for (let i = 0; i + n <= d.length; i += n) out.push(d.slice(i, i + n)); return out; };
+  const row = (k, v, extra = '') => `<div class="row"><span class="k">${esc(k)}</span><span class="v">${v}${extra}</span></div>`;
+  const empty = (text) => `<div class="empty">${esc(text)}</div>`;
+
+  // ------------------------------------------------------ SAE J1979 decoding
+  const u16 = (d, i = 0) => d[i] * 256 + d[i + 1];
+  const s16 = (d, i = 0) => { const v = u16(d, i); return v >= 0x8000 ? v - 0x10000 : v; };
+  const pct = (a) => `${(a * 100 / 255).toFixed(1)} %`;
+  const trim = (a) => `${(a / 1.28 - 100).toFixed(1)} %`;
+  const degC = (c) => `${Math.round(c)} °C (${Math.round(c * 1.8 + 32)} °F)`;
+  const kpa = (k) => `${+k.toFixed(1)} kPa (${(k * 0.145038).toFixed(1)} psi)`;
+  const km = (k) => `${Math.round(k).toLocaleString()} km (${Math.round(k * 0.621371).toLocaleString()} mi)`;
+  const dur = (s) => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`;
+  const lam = (d, i = 0) => (u16(d, i) * 2 / 65536).toFixed(3);
+  const sensorName = (n) => `B${n < 4 ? 1 : 2}S${n % 4 + 1}`;   // PID 0x13 layout, n = 0..7
+
+  function dtc(hi, lo) {
+    if (!hi && !lo) return null;
+    return 'PCBU'[hi >> 6] + ((hi >> 4) & 3) + (hi & 0xF).toString(16).toUpperCase() + hex2(lo);
+  }
+  function supportedList(d, base) {
+    const ids = [];
+    for (let k = 0; k < 32; k++) if (d[k >> 3] & (0x80 >> (k & 7))) ids.push(hex2(base + k + 1));
+    return ids.join(' ') || 'none';
+  }
+
+  const FUEL_SYS = { 1: 'open loop (cold)', 2: 'closed loop', 4: 'open loop (load / decel cut-off)', 8: 'open loop (fault)', 16: 'closed loop (sensor fault)' };
+  const OBD_STD = { 1: 'OBD-II (CARB)', 2: 'OBD (EPA)', 3: 'OBD and OBD-II', 4: 'OBD-I', 5: 'Not OBD compliant', 6: 'EOBD',
+                    7: 'EOBD and OBD-II', 8: 'EOBD and OBD', 9: 'EOBD, OBD and OBD-II', 10: 'JOBD', 11: 'JOBD and OBD-II',
+                    12: 'JOBD and EOBD', 13: 'JOBD, EOBD and OBD-II' };
+  const FUEL_TYPE = { 1: 'Gasoline', 2: 'Methanol', 3: 'Ethanol', 4: 'Diesel', 5: 'LPG', 6: 'CNG', 7: 'Propane', 8: 'Electric' };
+  const SPARK_MON = ['Catalyst', 'Heated catalyst', 'Evaporative system', 'Secondary air', 'A/C refrigerant', 'O2 sensor', 'O2 sensor heater', 'EGR / VVT'];
+  const DIESEL_MON = ['NMHC catalyst', 'NOx / SCR', null, 'Boost pressure', null, 'Exhaust gas sensor', 'PM filter', 'EGR / VVT'];
+
+  // Monitors from bytes B, C, D of PID 0x01 / 0x41.
+  function monitors(b, c, d) {
+    const list = [['Misfire', b & 1, b & 0x10], ['Fuel system', b & 2, b & 0x20], ['Components', b & 4, b & 0x40]];
+    (b & 8 ? DIESEL_MON : SPARK_MON).forEach((n, i) => n && list.push([n, c & (1 << i), d & (1 << i)]));
+    return list.filter(([, avail]) => avail).map(([name, , incomplete]) => ({ name, done: !incomplete }));
+  }
+  function monitorSummary(d) {
+    const m = monitors(d[1], d[2], d[3]);
+    return `MIL ${d[0] & 0x80 ? 'ON' : 'off'}, ${d[0] & 0x7F} code(s), ${m.filter((x) => x.done).length}/${m.length} monitors complete`;
+  }
+
+  // Mode 01 PIDs: [name, decoder(data bytes after the PID)].
+  const MODE1 = {
+    0x01: ['Monitor status since codes cleared', monitorSummary],
+    0x02: ['DTC that stored the freeze frame', (d) => dtc(d[0], d[1]) || 'none'],
+    0x03: ['Fuel system status', (d) => (FUEL_SYS[d[0]] || `0x${hex2(d[0])}`) + (d[1] ? ` · bank 2: ${FUEL_SYS[d[1]] || hex2(d[1])}` : '')],
+    0x04: ['Calculated engine load', (d) => pct(d[0])],
+    0x05: ['Engine coolant temperature', (d) => degC(d[0] - 40)],
+    0x06: ['Short-term fuel trim, bank 1', (d) => trim(d[0])],
+    0x07: ['Long-term fuel trim, bank 1', (d) => trim(d[0])],
+    0x08: ['Short-term fuel trim, bank 2', (d) => trim(d[0])],
+    0x09: ['Long-term fuel trim, bank 2', (d) => trim(d[0])],
+    0x0A: ['Fuel pressure (gauge)', (d) => kpa(d[0] * 3)],
+    0x0B: ['Intake manifold pressure', (d) => kpa(d[0])],
+    0x0C: ['Engine speed', (d) => `${Math.round(u16(d) / 4)} rpm`],
+    0x0D: ['Vehicle speed', (d) => `${d[0]} km/h (${Math.round(d[0] * 0.621371)} mph)`],
+    0x0E: ['Timing advance', (d) => `${(d[0] / 2 - 64).toFixed(1)}° BTDC`],
+    0x0F: ['Intake air temperature', (d) => degC(d[0] - 40)],
+    0x10: ['Mass air flow', (d) => `${(u16(d) / 100).toFixed(2)} g/s`],
+    0x11: ['Throttle position', (d) => pct(d[0])],
+    0x12: ['Commanded secondary air', (d) => ({ 1: 'upstream', 2: 'downstream of catalyst', 4: 'outside / off', 8: 'on for diagnostics' })[d[0]] || hex2(d[0])],
+    0x13: ['O2 sensors present', (d) => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => d[0] & (1 << i)).map(sensorName).join(' ') || 'none'],
+    0x1C: ['OBD standard', (d) => OBD_STD[d[0]] || `type ${d[0]}`],
+    0x1D: ['O2 sensors present (4-bank layout)', (d) => `0x${hex2(d[0])}`],
+    0x1E: ['Auxiliary input (PTO)', (d) => d[0] & 1 ? 'active' : 'inactive'],
+    0x1F: ['Run time since engine start', (d) => dur(u16(d))],
+    0x21: ['Distance with MIL on', (d) => km(u16(d))],
+    0x22: ['Fuel rail pressure (vs. manifold)', (d) => kpa(u16(d) * 0.079)],
+    0x23: ['Fuel rail gauge pressure', (d) => kpa(u16(d) * 10)],
+    0x2C: ['Commanded EGR', (d) => pct(d[0])],
+    0x2D: ['EGR error', (d) => trim(d[0])],
+    0x2E: ['Commanded evaporative purge', (d) => pct(d[0])],
+    0x2F: ['Fuel tank level', (d) => pct(d[0])],
+    0x30: ['Warm-ups since codes cleared', (d) => `${d[0]}`],
+    0x31: ['Distance since codes cleared', (d) => km(u16(d))],
+    0x32: ['Evap system vapor pressure', (d) => `${(s16(d) / 4).toFixed(2)} Pa`],
+    0x33: ['Barometric pressure', (d) => kpa(d[0])],
+    0x3C: ['Catalyst temperature B1S1', (d) => degC(u16(d) / 10 - 40)],
+    0x3D: ['Catalyst temperature B2S1', (d) => degC(u16(d) / 10 - 40)],
+    0x3E: ['Catalyst temperature B1S2', (d) => degC(u16(d) / 10 - 40)],
+    0x3F: ['Catalyst temperature B2S2', (d) => degC(u16(d) / 10 - 40)],
+    0x41: ['Monitor status this drive cycle', (d) => { const m = monitors(d[1], d[2], d[3]); return `${m.filter((x) => x.done).length}/${m.length} complete`; }],
+    0x42: ['Control module voltage', (d) => `${(u16(d) / 1000).toFixed(2)} V`],
+    0x43: ['Absolute load', (d) => `${(u16(d) * 100 / 255).toFixed(1)} %`],
+    0x44: ['Commanded air-fuel ratio (λ)', (d) => lam(d)],
+    0x45: ['Relative throttle position', (d) => pct(d[0])],
+    0x46: ['Ambient air temperature', (d) => degC(d[0] - 40)],
+    0x47: ['Absolute throttle position B', (d) => pct(d[0])],
+    0x48: ['Absolute throttle position C', (d) => pct(d[0])],
+    0x49: ['Accelerator pedal position D', (d) => pct(d[0])],
+    0x4A: ['Accelerator pedal position E', (d) => pct(d[0])],
+    0x4B: ['Accelerator pedal position F', (d) => pct(d[0])],
+    0x4C: ['Commanded throttle actuator', (d) => pct(d[0])],
+    0x4D: ['Time run with MIL on', (d) => `${u16(d)} min`],
+    0x4E: ['Time since codes cleared', (d) => `${u16(d)} min`],
+    0x4F: ['Max λ, O2 voltage, O2 current, MAP', (d) => `${d[0]}, ${d[1]} V, ${d[2]} mA, ${d[3] * 10} kPa`],
+    0x50: ['Max mass air flow', (d) => `${d[0] * 10} g/s`],
+    0x51: ['Fuel type', (d) => FUEL_TYPE[d[0]] || `type ${d[0]}`],
+    0x52: ['Ethanol content', (d) => pct(d[0])],
+    0x53: ['Absolute evap vapor pressure', (d) => `${(u16(d) / 200).toFixed(3)} kPa`],
+    0x54: ['Evap vapor pressure', (d) => `${u16(d) - 32767} Pa`],
+    0x55: ['Short-term secondary O2 trim, banks 1/3', (d) => d.map(trim).join(' / ')],
+    0x56: ['Long-term secondary O2 trim, banks 1/3', (d) => d.map(trim).join(' / ')],
+    0x57: ['Short-term secondary O2 trim, banks 2/4', (d) => d.map(trim).join(' / ')],
+    0x58: ['Long-term secondary O2 trim, banks 2/4', (d) => d.map(trim).join(' / ')],
+    0x59: ['Fuel rail absolute pressure', (d) => kpa(u16(d) * 10)],
+    0x5A: ['Relative accelerator pedal position', (d) => pct(d[0])],
+    0x5B: ['Hybrid battery remaining life', (d) => pct(d[0])],
+    0x5C: ['Engine oil temperature', (d) => degC(d[0] - 40)],
+    0x5D: ['Fuel injection timing', (d) => `${(u16(d) / 128 - 210).toFixed(2)}°`],
+    0x5E: ['Engine fuel rate', (d) => `${(u16(d) / 20).toFixed(2)} L/h (${(u16(d) / 20 / 3.78541).toFixed(2)} gal/h)`],
+    0x61: ["Driver's demand torque", (d) => `${d[0] - 125} %`],
+    0x62: ['Actual engine torque', (d) => `${d[0] - 125} %`],
+    0x63: ['Engine reference torque', (d) => `${u16(d)} N·m`],
+    0x64: ['Engine torque points', (d) => d.map((x) => `${x - 125} %`).join(', ')],
+    0x66: ['Mass air flow sensors', (d) => [(d[0] & 1) && `A ${(u16(d, 1) / 32).toFixed(2)} g/s`, (d[0] & 2) && `B ${(u16(d, 3) / 32).toFixed(2)} g/s`].filter(Boolean).join(', ')],
+    0x67: ['Coolant temperature sensors', (d) => [(d[0] & 1) && degC(d[1] - 40), (d[0] & 2) && degC(d[2] - 40)].filter(Boolean).join(', ')],
+    0x68: ['Intake air temperature sensors', (d) => [(d[0] & 1) && degC(d[1] - 40), (d[0] & 2) && degC(d[2] - 40)].filter(Boolean).join(', ')],
+    0xA2: ['Cylinder fuel rate', (d) => `${(u16(d) / 32).toFixed(2)} mg/stroke`],
+    0xA4: ['Transmission gear', (d) => `gear ${d[1] >> 4}, ratio ${(u16(d, 2) / 1000).toFixed(3)}`],
+    0xA6: ['Odometer', (d) => km((d[0] * 2 ** 24 + d[1] * 2 ** 16 + d[2] * 256 + d[3]) / 10)],
+  };
+  for (let n = 0; n < 8; n++) {
+    MODE1[0x14 + n] = [`O2 sensor ${sensorName(n)}`, (d) => `${(d[0] / 200).toFixed(3)} V` + (d[1] === 0xFF ? '' : `, trim ${trim(d[1])}`)];
+    MODE1[0x24 + n] = [`O2 sensor ${n + 1} (wide range)`, (d) => `λ ${lam(d)}, ${(u16(d, 2) * 8 / 65536).toFixed(3)} V`];
+    MODE1[0x34 + n] = [`O2 sensor ${n + 1} (wide range, current)`, (d) => `λ ${lam(d)}, ${(u16(d, 2) / 256 - 128).toFixed(2)} mA`];
+  }
+  for (let base = 0; base <= 0xE0; base += 0x20) {
+    MODE1[base] = [`Supported PIDs ${hex2(base + 1)}–${hex2(base + 0x20)}`, (d) => supportedList(d, base)];
+  }
+
+  // Mode 09 info types: [name, decoder(data after info type + item count)].
+  const IPT_SPARK = ['OBD monitoring conditions', 'Ignition cycles', 'Catalyst B1 completions', 'Catalyst B1 conditions',
+                     'Catalyst B2 completions', 'Catalyst B2 conditions', 'O2 sensor B1 completions', 'O2 sensor B1 conditions',
+                     'O2 sensor B2 completions', 'O2 sensor B2 conditions', 'EGR/VVT completions', 'EGR/VVT conditions',
+                     'Secondary air completions', 'Secondary air conditions', 'EVAP completions', 'EVAP conditions',
+                     'Secondary O2 B1 completions', 'Secondary O2 B1 conditions', 'Secondary O2 B2 completions', 'Secondary O2 B2 conditions'];
+  const MODE9 = {
+    0x02: ['VIN', (d) => ascii(d)],
+    0x04: ['Calibration IDs', (d) => chunks(d, 16).map(ascii).join(', ')],
+    0x06: ['Calibration verification numbers', (d) => chunks(d, 4).map((c) => c.map(hex2).join('')).join(', ')],
+    0x0A: ['ECU name', (d) => ascii(d)],
+  };
+
+  // Mode 06 monitor IDs (spark-ignition set).
+  function midName(m) {
+    if (m >= 0x01 && m <= 0x08) return `O2 sensor ${sensorName(m - 1)}`;
+    if (m >= 0x21 && m <= 0x24) return `Catalyst bank ${m - 0x20}`;
+    if (m >= 0x31 && m <= 0x34) return `EGR bank ${m - 0x30}`;
+    if (m >= 0x35 && m <= 0x38) return `VVT bank ${m - 0x34}`;
+    const fixed = { 0x39: 'EVAP (cap off / 0.150")', 0x3A: 'EVAP 0.090" leak', 0x3B: 'EVAP 0.040" leak', 0x3C: 'EVAP 0.020" leak', 0x3D: 'Purge flow', 0xA1: 'Misfire (general)' };
+    if (fixed[m]) return fixed[m];
+    if (m >= 0x41 && m <= 0x48) return `O2 heater ${sensorName(m - 0x41)}`;
+    if (m >= 0x61 && m <= 0x64) return `Heated catalyst bank ${m - 0x60}`;
+    if (m >= 0x71 && m <= 0x74) return `Secondary air ${m - 0x70}`;
+    if (m >= 0x81 && m <= 0x84) return `Fuel system bank ${m - 0x80}`;
+    if (m >= 0xA2 && m <= 0xAD) return `Misfire cylinder ${m - 0xA1}`;
+    return `Monitor ${hex2(m)}`;
+  }
+
+  // ------------------------------------------------------------- Fuel tab
+  function renderFuel(s) {
+    if (s.minutes_left === null) {
+      $('left').textContent = '--';
+    } else {
+      const m = Math.round(s.minutes_left);
+      $('left').textContent = `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+    }
+    $('range').textContent = `${num(s.range_mi, 0)} mi range`;
+
+    // Coasting with fuel cut-off gives huge instantaneous mpg; cap the display.
+    const mpg = s.mpg === null ? null : Math.min(s.mpg, 99.9);
+    $('mpg').textContent = (s.mph !== null && s.mph < 1) ? '--' : num(mpg, 1);
+    $('mpg').className = (mpg !== null && s.trip_mpg !== null && s.mph >= 1)
+      ? (mpg >= s.trip_mpg ? 'good' : 'warn') : '';
+    $('mph').textContent = `${num(s.mph, 0)} mph`;
+
+    $('trip').textContent = num(s.trip_mpg, 1);
+    $('dist').textContent = `${num(s.trip_mi, 1)} mi · ${num(s.used_gal, 2)} gal`;
+
+    $('gpm').textContent = num(s.gal_per_min, 3);
+    $('gpmavg').textContent = `5-min avg ${num(s.gal_per_min_avg, 3)} gal/min`;
+
+    $('tank').textContent = num(s.tank_pct, 0);
+    $('tankgal').textContent = `${num(s.tank_gal, 1)} of ${num(s.tank_capacity_gal, 1)} gal`;
+    const pctFull = s.tank_pct ?? 0;
+    $('tankbar').style.width = `${pctFull}%`;
+    $('tankbar').style.background = pctFull < 15 ? 'var(--bad)' : pctFull < 25 ? 'var(--warn)' : 'var(--good)';
+  }
+
+  // --------------------------------------------------------- All data tab
+  function renderAll(j) {
+    const entries = j.entries.map((e) => ({ ecu: e.e, mode: e.m, id: e.i, age: e.a, d: bytes(e.d) }))
+      .sort((a, b) => a.ecu - b.ecu || a.mode - b.mode || a.id - b.id);
+    const find = (mode, id, ecu) => entries.find((e) => e.mode === mode && e.id === id && (ecu === undefined || e.ecu === ecu));
+    const ecus = [...new Set(entries.map((e) => e.ecu))];
+    const ecuName = (id) => {
+      const n = find(9, 0x0A, id);
+      const name = (n && ascii(n.d.slice(2))) || ({ 0x7E8: 'Engine', 0x7E9: 'Transmission' })[id] || 'ECU';
+      return `${name} (${hexId(id)})`;
+    };
+    const decode = (fn, d) => { try { return esc(fn(d)); } catch (e) { return ''; } };
+    const rawTag = (d, age) => `<span class="raw">${hexStr(d)}${age > 3000 ? ` · ${Math.round(age / 1000)} s old` : ''}</span>`;
+    const waiting = j.connected ? 'Reading…' : 'Waiting for the ECU (ignition on?)';
+
+    // Vehicle info (Mode 09)
+    let html = '';
+    for (const ecu of ecus) {
+      const info = entries.filter((e) => e.ecu === ecu && e.mode === 9 && MODE9[e.id]);
+      if (!info.length) continue;
+      html += `<div class="ecu">${esc(ecuName(ecu))}</div>`;
+      for (const e of info) html += row(MODE9[e.id][0], decode(MODE9[e.id][1], e.d.slice(2)));
+    }
+    $('secVehicle').innerHTML = html || empty(waiting);
+
+    // Trouble codes (Modes 03 / 07 / 0A) and MIL
+    html = '';
+    const mil = entries.filter((e) => e.mode === 1 && e.id === 1);
+    if (mil.length) {
+      const on = mil.some((e) => e.d[1] & 0x80);
+      html += row('Check engine light', `<span class="${on ? 'bad' : 'good'}">${on ? 'ON' : 'off'}</span>`);
+    }
+    for (const [svc, label] of [[3, 'Stored'], [7, 'Pending'], [0x0A, 'Permanent']]) {
+      const replies = entries.filter((e) => e.mode === svc);
+      if (!replies.length) continue;
+      const codes = replies.flatMap((e) => chunks(e.d.slice(1), 2).map((c) => dtc(c[0], c[1])).filter(Boolean)
+        .map((c) => `<span class="chip${svc === 3 ? ' bad' : ''}">${c}</span>`));
+      html += row(label, codes.length ? codes.join('') : 'none');
+    }
+    $('secDtc').innerHTML = html || empty(waiting);
+
+    // Readiness monitors (PID 01)
+    html = '';
+    for (const e of mil) {
+      if (e.d.length < 5) continue;
+      if (ecus.length > 1) html += `<div class="ecu">${esc(ecuName(e.ecu))}</div>`;
+      for (const m of monitors(e.d[2], e.d[3], e.d[4])) {
+        html += row(m.name, m.done ? '<span class="good">complete</span>' : '<span class="warn">not complete</span>');
+      }
+    }
+    $('secReady').innerHTML = html || empty(waiting);
+
+    // Live data (Mode 01)
+    html = '';
+    for (const ecu of ecus) {
+      const live = entries.filter((e) => e.ecu === ecu && e.mode === 1);
+      if (!live.length) continue;
+      html += `<div class="ecu">${esc(ecuName(ecu))}</div>`;
+      for (const e of live) {
+        const def = MODE1[e.id];
+        const d = e.d.slice(1);
+        html += row(def ? def[0] : `PID ${hex2(e.id)}`, def ? decode(def[1], d) : '', rawTag(d, e.age));
+      }
+    }
+    $('secLive').innerHTML = html || empty(waiting);
+
+    // Freeze frame (Mode 02), only while a DTC has stored one
+    const ffDtc = entries.filter((e) => e.mode === 2 && e.id === 2).map((e) => dtc(e.d[2], e.d[3])).find(Boolean);
+    $('cardFreeze').hidden = !ffDtc;
+    if (ffDtc) {
+      $('freezeTitle').textContent = `Freeze frame (${ffDtc})`;
+      html = '';
+      for (const e of entries.filter((x) => x.mode === 2 && x.id % 0x20 !== 0)) {
+        const def = MODE1[e.id];
+        const d = e.d.slice(2);
+        html += row(def ? def[0] : `PID ${hex2(e.id)}`, def ? decode(def[1], d) : '', rawTag(d, 0));
+      }
+      $('secFreeze').innerHTML = html;
+    }
+
+    // Monitor test results (Mode 06): 9-byte records MID TID UASID value min max
+    html = '';
+    for (const e of entries.filter((x) => x.mode === 6 && x.id % 0x20 !== 0)) {
+      for (const r of chunks(e.d, 9)) {
+        const signed = r[2] >= 0x80;
+        const [v, lo, hi] = [3, 5, 7].map((i) => signed ? s16(r, i) : u16(r, i));
+        const pass = v >= lo && v <= hi;
+        html += row(`${midName(r[0])} · test ${hex2(r[1])}`,
+          `<span class="${pass ? 'good' : 'bad'}">${pass ? 'pass' : 'FAIL'}</span>`,
+          `<span class="raw">${v} (limits ${lo}…${hi}, units 0x${hex2(r[2])})</span>`);
+      }
+    }
+    $('secTests').innerHTML = html || empty(j.connected ? 'Reading… (refreshes every minute)' : waiting);
+
+    // In-use performance tracking (Mode 09 info type 08)
+    html = '';
+    for (const e of entries.filter((x) => x.mode === 9 && x.id === 0x08)) {
+      if (ecus.length > 1) html += `<div class="ecu">${esc(ecuName(e.ecu))}</div>`;
+      chunks(e.d.slice(2), 2).forEach((c, i) => { html += row(IPT_SPARK[i] || `Counter ${i + 1}`, `${u16(c)}`); });
+    }
+    $('cardIpt').hidden = !html;
+    $('secIpt').innerHTML = html;
+
+    // Everything, undecoded
+    $('secRaw').innerHTML = entries.map((e) =>
+      `${hexId(e.ecu)} · mode ${hex2(e.mode)} · ${hex2(e.id)}: ${hexStr(e.d)}`).join('<br>') || esc(waiting);
+  }
+
+  // -------------------------------------------------------------- polling
+  let tab = location.hash === '#all' ? 'all' : 'fuel';
+  function showTab(t) {
+    tab = t;
+    history.replaceState(null, '', t === 'all' ? '#all' : '#');
+    $('fuelView').hidden = t !== 'fuel';
+    $('allView').hidden = t !== 'all';
+    $('tabFuel').className = t === 'fuel' ? 'on' : '';
+    $('tabAll').className = t === 'all' ? 'on' : '';
+  }
+  $('tabFuel').onclick = () => showTab('fuel');
+  $('tabAll').onclick = () => showTab('all');
+  showTab(tab);
+
+  function setStatus(connected, source) {
+    document.body.classList.toggle('stale', !connected);
+    $('dot').className = connected ? 'dot ok' : 'dot';
+    $('status').textContent = connected ? 'ECU connected' : 'Waiting for ECU (ignition on?)';
+    $('source').textContent = connected && source ? source : '';
+  }
+
+  async function poll() {
+    const want = tab;
+    try {
+      const r = await fetch(want === 'all' ? '/api/all' : '/api/status', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+      const j = await r.json();
+      if (want === tab) {
+        setStatus(j.connected, j.source);
+        if (want === 'all') renderAll(j); else renderFuel(j);
+      }
+    } catch (e) {
+      document.body.classList.add('stale');
+      $('dot').className = 'dot';
+      $('status').textContent = 'Not connected to the board’s Wi-Fi';
+    }
+    setTimeout(poll, 1000);
+  }
+  poll();
+</script>
+</body>
+</html>

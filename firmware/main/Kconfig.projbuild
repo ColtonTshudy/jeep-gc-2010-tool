@@ -1,0 +1,65 @@
+menu "Jeep GC tool"
+
+    choice OBD2_BITRATE_CHOICE
+        prompt "OBD-II CAN bitrate"
+        default OBD2_BITRATE_500K
+        help
+            ISO 15765-4 allows 500 or 250 kbit/s. US vehicles from 2008 on almost
+            always use 500 kbit/s. If the log keeps saying it is waiting for an
+            OBD-II response with the ignition on, try 250 kbit/s.
+
+        config OBD2_BITRATE_500K
+            bool "500 kbit/s"
+        config OBD2_BITRATE_250K
+            bool "250 kbit/s"
+    endchoice
+
+    config OBD2_BITRATE
+        int
+        default 500000 if OBD2_BITRATE_500K
+        default 250000 if OBD2_BITRATE_250K
+
+    config FUEL_TANK_CAPACITY_DECIGAL
+        int "Fuel tank capacity (tenths of a US gallon)"
+        range 10 1000
+        default 211
+        help
+            Turns the tank level percentage into gallons. 211 = 21.1 gal, the
+            published capacity of the 2005-2010 (WK) Grand Cherokee.
+
+    config ENGINE_DISPLACEMENT_DECILITERS
+        int "Engine displacement (tenths of a liter)"
+        range 5 100
+        default 37
+        help
+            Only used when the ECU reports neither engine fuel rate (PID 0x5E) nor
+            mass airflow (PID 0x10). Airflow is then estimated from manifold
+            pressure, RPM and intake air temperature (speed-density).
+            2010 Grand Cherokee engines: 37 = 3.7 V6, 47 = 4.7 V8,
+            57 = 5.7 Hemi, 61 = 6.1 SRT8. On the 5.7 with cylinder deactivation
+            (MDS) the estimate reads high while running on 4 cylinders.
+
+    config ENGINE_VOLUMETRIC_EFFICIENCY_PCT
+        int "Volumetric efficiency for the speed-density estimate (%)"
+        range 50 110
+        default 85
+        help
+            Scales the speed-density airflow estimate. Calibrate it at a fill-up:
+            new value = old value x (gallons pumped / gallons the log says were used).
+
+    config WIFI_AP_SSID
+        string "Phone display: Wi-Fi network name"
+        default "JeepFuel"
+
+    config WIFI_AP_PASSWORD
+        string "Phone display: Wi-Fi password (8-63 characters)"
+        default "grandcherokee"
+        help
+            WPA2 password for the board's own Wi-Fi network.
+
+    config WIFI_AP_CHANNEL
+        int "Phone display: Wi-Fi channel"
+        range 1 11
+        default 6
+
+endmenu

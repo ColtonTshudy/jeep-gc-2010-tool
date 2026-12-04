@@ -1,0 +1,7 @@
+[
+  {
+    "name": "ESP-IDF (ESP32-S3)",
+    "environmentSetupScript": "${workspaceFolder}\\tools\\env.bat",
+    "preferredGenerator": { "name": "Ninja" }
+  }
+]

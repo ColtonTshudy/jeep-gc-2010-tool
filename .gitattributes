@@ -1,2 +1,4 @@
 # Shell scripts must keep LF endings or bash (Linux/macOS/WSL) chokes on them.
 *.sh text eol=lf
+# cmd.exe misparses batch files with LF-only endings.
+*.bat text eol=crlf

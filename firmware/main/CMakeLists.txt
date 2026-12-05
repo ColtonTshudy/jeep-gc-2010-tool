@@ -1,6 +1,7 @@
 idf_component_register(SRCS "main.c" "fuel.c" "obd_all.c" "web.c"
                        INCLUDE_DIRS "."
-                       EMBED_FILES "index.html"
+                       EMBED_FILES "index.html" "manifest.webmanifest" "sw.js"
+                                   "icon-192.png" "icon-512.png"
                        # MINIMAL_BUILD only builds what is listed here, so the
                        # board's hardware must be pulled in explicitly:
                        #   esp_psram        - octal PSRAM init (CONFIG_SPIRAM)

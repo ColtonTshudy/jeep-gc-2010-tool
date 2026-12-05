@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Jeep Fuel</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   :root { --bg:#0b0d10; --card:#161a1f; --line:#23282e; --fg:#e8eaed; --dim:#8a929c; --good:#4cc38a; --warn:#f0b429; --bad:#ef5350; }
   * { box-sizing: border-box; }
@@ -452,6 +455,13 @@
     setTimeout(poll, 1000);
   }
   poll();
+
+  // Needed to install as an app. Chrome only allows it on a secure origin:
+  // HTTPS, or http://192.168.4.1 listed under chrome://flags >
+  // "Insecure origins treated as secure".
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('/sw.js');
+  }
 </script>
 </body>
 </html>

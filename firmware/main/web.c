@@ -19,9 +19,27 @@
 
 static const char *TAG = "web";
 
-// index.html, embedded by main/CMakeLists.txt (EMBED_FILES)
-extern const char index_html_start[] asm("_binary_index_html_start");
-extern const char index_html_end[] asm("_binary_index_html_end");
+// Files embedded by main/CMakeLists.txt (EMBED_FILES)
+#define EMBEDDED(sym) \
+    extern const char sym##_start[] asm("_binary_" #sym "_start"); \
+    extern const char sym##_end[] asm("_binary_" #sym "_end");
+EMBEDDED(index_html)
+EMBEDDED(manifest_webmanifest)
+EMBEDDED(sw_js)
+EMBEDDED(icon_192_png)
+EMBEDDED(icon_512_png)
+
+typedef struct {
+    const char *start;
+    const char *end;
+    const char *type;
+} static_file_t;
+
+static const static_file_t s_index = {index_html_start, index_html_end, "text/html; charset=utf-8"};
+static const static_file_t s_manifest = {manifest_webmanifest_start, manifest_webmanifest_end, "application/manifest+json"};
+static const static_file_t s_sw = {sw_js_start, sw_js_end, "text/javascript"};
+static const static_file_t s_icon192 = {icon_192_png_start, icon_192_png_end, "image/png"};
+static const static_file_t s_icon512 = {icon_512_png_start, icon_512_png_end, "image/png"};
 
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -74,10 +92,13 @@ static esp_err_t start_wifi_ap(void)
     return ESP_OK;
 }
 
-static esp_err_t index_get(httpd_req_t *req)
+static esp_err_t static_get(httpd_req_t *req)
 {
-    httpd_resp_set_type(req, "text/html; charset=utf-8");
-    return httpd_resp_send(req, index_html_start, index_html_end - index_html_start);
+    const static_file_t *f = req->user_ctx;
+    httpd_resp_set_type(req, f->type);
+    // Always revalidate, so a firmware update replaces the cached app.
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    return httpd_resp_send(req, f->start, f->end - f->start);
 }
 
 // Appends "key":value, writing null for unknown (negative) values.
@@ -187,7 +208,11 @@ static esp_err_t no_content(httpd_req_t *req)
 static esp_err_t start_http_server(void)
 {
     static const httpd_uri_t routes[] = {
-        {.uri = "/", .method = HTTP_GET, .handler = index_get},
+        {.uri = "/", .method = HTTP_GET, .handler = static_get, .user_ctx = (void *)&s_index},
+        {.uri = "/manifest.webmanifest", .method = HTTP_GET, .handler = static_get, .user_ctx = (void *)&s_manifest},
+        {.uri = "/sw.js", .method = HTTP_GET, .handler = static_get, .user_ctx = (void *)&s_sw},
+        {.uri = "/icon-192.png", .method = HTTP_GET, .handler = static_get, .user_ctx = (void *)&s_icon192},
+        {.uri = "/icon-512.png", .method = HTTP_GET, .handler = static_get, .user_ctx = (void *)&s_icon512},
         {.uri = "/api/status", .method = HTTP_GET, .handler = status_get},
         {.uri = "/api/all", .method = HTTP_GET, .handler = all_get},
         {.uri = "/favicon.ico", .method = HTTP_GET, .handler = no_content},
